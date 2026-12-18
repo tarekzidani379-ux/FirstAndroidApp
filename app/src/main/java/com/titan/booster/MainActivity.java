@@ -1,57 +1,189 @@
-
 package com.titan.booster;
 
 import android.app.Activity;
-import android.os.Bundle;
+import android.app.ActivityManager;
+import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
+import android.content.pm.PackageManager;
 import android.graphics.Color;
+import android.graphics.drawable.GradientDrawable;
+import android.os.BatteryManager;
+import android.os.Build;
+import android.os.Bundle;
 import android.view.Gravity;
+import android.view.View;
+import android.widget.Button;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
 
 public class MainActivity extends Activity {
 
+    private static final int BG_DARK = Color.rgb(12, 15, 23);
+    private static final int CARD_BG = Color.rgb(21, 27, 40);
+    private static final int CARD_BORDER = Color.rgb(42, 56, 78);
+    private static final int ACCENT_CYAN = Color.rgb(0, 220, 190);
+    private static final int TEXT_PRIMARY = Color.rgb(235, 242, 250);
+    private static final int TEXT_MUTED = Color.rgb(152, 168, 188);
+
+    private TextView statusValue;
+    private TextView telemetryValue;
+    private TextView shizukuValue;
+
     private int dp(int value) {
-        return (int) (value * getResources()
-            .getDisplayMetrics().density);
+        return (int) (value * getResources().getDisplayMetrics().density);
+    }
+
+    private GradientDrawable makeCardBackground() {
+        GradientDrawable gd = new GradientDrawable();
+        gd.setColor(CARD_BG);
+        gd.setCornerRadius(dp(16));
+        gd.setStroke(dp(1), CARD_BORDER);
+        return gd;
+    }
+
+    private LinearLayout createCard(String titleText) {
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setBackground(makeCardBackground());
+        card.setPadding(dp(16), dp(14), dp(16), dp(14));
+
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        );
+        params.bottomMargin = dp(12);
+        card.setLayoutParams(params);
+
+        TextView title = new TextView(this);
+        title.setText(titleText);
+        title.setTextSize(12);
+        title.setTextColor(ACCENT_CYAN);
+        title.setLetterSpacing(0.08f);
+        card.addView(title);
+
+        return card;
+    }
+
+    private boolean isPackageInstalled(String packageName) {
+        try {
+            getPackageManager().getPackageInfo(packageName, 0);
+            return true;
+        } catch (PackageManager.NameNotFoundException e) {
+            return false;
+        }
+    }
+
+    private void refreshTelemetry() {
+        ActivityManager am = (ActivityManager) getSystemService(Context.ACTIVITY_SERVICE);
+        String ramSummary = "RAM: Unavailable";
+        if (am != null) {
+            ActivityManager.MemoryInfo memInfo = new ActivityManager.MemoryInfo();
+            am.getMemoryInfo(memInfo);
+            double availGb = memInfo.availMem / (1024.0 * 1024.0 * 1024.0);
+            double totalGb = memInfo.totalMem / (1024.0 * 1024.0 * 1024.0);
+            ramSummary = String.format("RAM: %.2f / %.2f GB free%s",
+                availGb, totalGb, memInfo.lowMemory ? " (Low)" : "");
+        }
+
+        Intent batteryIntent = registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+        String batterySummary = "Battery: Unavailable";
+        if (batteryIntent != null) {
+            int level = batteryIntent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1);
+            int scale = batteryIntent.getIntExtra(BatteryManager.EXTRA_SCALE, -1);
+            int tempTenths = batteryIntent.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, -1);
+            String pct = (level >= 0 && scale > 0) ? ((level * 100) / scale) + "%" : "N/A";
+            String temp = (tempTenths > 0) ? String.format("%.1f C", tempTenths / 10.0) : "N/A";
+            batterySummary = "Battery: " + pct + "  •  Temp: " + temp;
+        }
+
+        String deviceSummary = "Device: " + Build.MODEL + " (Android " + Build.VERSION.RELEASE + ")";
+        telemetryValue.setText(deviceSummary + "\n" + ramSummary + "\n" + batterySummary);
+
+        boolean shizukuInstalled = isPackageInstalled("moe.shizuku.privileged.api");
+        if (shizukuInstalled) {
+            shizukuValue.setText("Shizuku: Installed (Service bridge not bound yet)");
+            shizukuValue.setTextColor(Color.rgb(255, 204, 102));
+        } else {
+            shizukuValue.setText("Shizuku: Not detected");
+            shizukuValue.setTextColor(TEXT_MUTED);
+        }
+
+        statusValue.setText("READY (No-Root Safe Mode) • Game profiles: 0 • Monitoring: Standby");
+        statusValue.setTextColor(ACCENT_CYAN);
     }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
-        getWindow().setStatusBarColor(Color.rgb(12, 15, 23));
-        getWindow().setNavigationBarColor(Color.rgb(12, 15, 23));
+        getWindow().setStatusBarColor(BG_DARK);
+        getWindow().setNavigationBarColor(BG_DARK);
+
+        ScrollView scroll = new ScrollView(this);
+        scroll.setBackgroundColor(BG_DARK);
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(dp(24), dp(32), dp(24), dp(24));
-        root.setBackgroundColor(Color.rgb(12, 15, 23));
+        root.setPadding(dp(20), dp(28), dp(20), dp(28));
+        scroll.addView(root);
 
         TextView brand = new TextView(this);
         brand.setText("T I T A N");
         brand.setTextSize(28);
-        brand.setTextColor(Color.rgb(0, 220, 190));
+        brand.setTextColor(ACCENT_CYAN);
+        root.addView(brand);
 
         TextView subtitle = new TextView(this);
         subtitle.setText("GAMING PERFORMANCE ENGINE");
-        subtitle.setTextSize(11);
-        subtitle.setTextColor(Color.LTGRAY);
-
-        TextView status = new TextView(this);
-        status.setText("\nSYSTEM STATUS\n\nInitializing TITAN...");
-        status.setTextSize(17);
-        status.setTextColor(Color.WHITE);
-
-        TextView engine = new TextView(this);
-        engine.setText("\n\nPERFORMANCE ENGINE\n\nShizuku: Not connected\n\nGame profiles: 0\n\nMonitoring: Standby");
-        engine.setTextSize(15);
-        engine.setTextColor(Color.rgb(180, 195, 210));
-
-        root.addView(brand);
+        subtitle.setTextSize(12);
+        subtitle.setTextColor(TEXT_MUTED);
+        LinearLayout.LayoutParams subParams = new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        );
+        subParams.bottomMargin = dp(18);
+        subtitle.setLayoutParams(subParams);
         root.addView(subtitle);
-        root.addView(status);
-        root.addView(engine);
 
-        setContentView(root);
+        LinearLayout statusCard = createCard("SYSTEM STATUS");
+        statusValue = new TextView(this);
+        statusValue.setTextSize(14);
+        statusValue.setPadding(0, dp(8), 0, 0);
+        statusCard.addView(statusValue);
+        root.addView(statusCard);
+
+        LinearLayout telemetryCard = createCard("DEVICE OVERVIEW");
+        telemetryValue = new TextView(this);
+        telemetryValue.setTextSize(14);
+        telemetryValue.setTextColor(TEXT_PRIMARY);
+        telemetryValue.setLineSpacing(dp(4), 1.0f);
+        telemetryValue.setPadding(0, dp(8), 0, 0);
+        telemetryCard.addView(telemetryValue);
+        root.addView(telemetryCard);
+
+        LinearLayout shizukuCard = createCard("SHIZUKU BRIDGE");
+        shizukuValue = new TextView(this);
+        shizukuValue.setTextSize(14);
+        shizukuValue.setPadding(0, dp(8), 0, dp(10));
+        shizukuCard.addView(shizukuValue);
+
+        Button refreshBtn = new Button(this);
+        refreshBtn.setText("REFRESH TELEMETRY");
+        refreshBtn.setTextColor(BG_DARK);
+        refreshBtn.setBackgroundColor(ACCENT_CYAN);
+        refreshBtn.setGravity(Gravity.CENTER);
+        refreshBtn.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                refreshTelemetry();
+            }
+        });
+        shizukuCard.addView(refreshBtn);
+        root.addView(shizukuCard);
+
+        refreshTelemetry();
+        setContentView(scroll);
     }
 }
